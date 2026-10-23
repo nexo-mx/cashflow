@@ -939,8 +939,9 @@ function renderMes(){
   document.getElementById('mes-content').innerHTML=`
     <div class="mes-header">
       <div class="mes-title">${mes.nombre}</div>
-      <div style="display:flex;gap:8px;align-items:center">
-<button class="action-sm danger" onclick="eliminarMes()">Eliminar mes</button>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        ${meses.length>1?`<button class="action-sm" onclick="openDuplicarGastos('${mes.id}')" style="border-color:var(--blue-border);color:var(--blue)">⧉ Duplicar gastos</button>`:''}
+        <button class="action-sm danger" onclick="eliminarMes()">Eliminar mes</button>
       </div>
     </div>
     ${alertHTML}
@@ -4146,6 +4147,66 @@ window.eliminarPresupuesto = async id => {
   await deleteDoc(doc(db,'users',uid,'presupuestos',id));
   presupuestos = presupuestos.filter(x=>x.id!==id);
   renderCalculadora();
+};
+
+
+// ── DUPLICAR GASTOS DEL MES ANTERIOR ──
+window.openDuplicarGastos = async (mesActualId) => {
+  const idx = meses.findIndex(m=>m.id===mesActualId);
+  if(idx<=0){ alert('No hay mes anterior para duplicar.'); return; }
+  const mesPrevId = meses[idx-1].id;
+  const mesPrev = meses[idx-1];
+  if(!mesData[mesPrevId]) await loadMesData(mesPrevId);
+  const gastosOrigen = mesData[mesPrevId]?.gastos||[];
+  if(!gastosOrigen.length){ alert(`"${mesPrev.nombre}" no tiene gastos para duplicar.`); return; }
+
+  const mesActual = meses[idx];
+  const MMAP = {enero:0,febrero:1,marzo:2,abril:3,mayo:4,junio:5,julio:6,agosto:7,septiembre:8,octubre:9,noviembre:10,diciembre:11};
+  function parseMes(n){ const l=n.toLowerCase(); for(const[k,v] of Object.entries(MMAP)) if(l.includes(k)) return v; return null; }
+  const mP=parseMes(mesPrev.nombre), mA=parseMes(mesActual.nombre);
+  const monthDiff = (mP!==null&&mA!==null) ? (((mA-mP)+12)%12)||1 : 1;
+
+  function advDate(f,d){ if(!f) return f; const[y,m,day]=f.split('-').map(Number); const dt=new Date(y,m-1+d,day); if(dt.getMonth()!==((m-1+d)%12+12)%12) dt.setDate(0); return dt.toISOString().split('T')[0]; }
+
+  const rows = gastosOrigen.map((g,i)=>`
+    <label style="display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:var(--rs);border:1px solid var(--border);background:var(--surface2);cursor:pointer;font-size:13px;margin-bottom:6px">
+      <input type="checkbox" class="dup-check" data-idx="${i}" checked style="accent-color:var(--green);width:15px;height:15px;flex-shrink:0;cursor:pointer">
+      <span style="flex:1;font-weight:500">${g.descripcion}</span>
+      <span style="color:var(--red);font-weight:600;white-space:nowrap">−${fmt(g.monto)}</span>
+      <span style="font-size:11px;color:var(--text3);white-space:nowrap">${fmtDate(advDate(g.fecha,monthDiff))}</span>
+    </label>`).join('');
+
+  showModal(`<div class="modal-title">Duplicar gastos</div>
+    <div style="font-size:13px;color:var(--text2);margin-bottom:4px">Desde: <strong>${mesPrev.nombre}</strong> → <strong>${mesActual.nombre}</strong></div>
+    <div style="font-size:12px;color:var(--text3);margin-bottom:14px">Fechas avanzan ${monthDiff} mes(es). Desselecciona los que no quieras copiar.</div>
+    <div style="display:flex;gap:8px;margin-bottom:12px">
+      <button class="btn-xs" onclick="document.querySelectorAll('.dup-check').forEach(c=>c.checked=true)">Todos</button>
+      <button class="btn-xs" onclick="document.querySelectorAll('.dup-check').forEach(c=>c.checked=false)">Ninguno</button>
+    </div>
+    <div style="max-height:340px;overflow-y:auto">${rows}</div>
+    <div class="modal-actions">
+      <button class="modal-btn modal-btn-primary" onclick="confirmarDuplicar('${mesActualId}','${mesPrevId}',${monthDiff})">✓ Duplicar</button>
+      <button class="modal-btn modal-btn-ghost" onclick="closeModal()">Cancelar</button>
+    </div>`);
+};
+
+window.confirmarDuplicar = async (mesActualId, mesPrevId, monthDiff) => {
+  const seleccionados = [...document.querySelectorAll('.dup-check:checked')].map(c=>parseInt(c.dataset.idx));
+  if(!seleccionados.length){ alert('Selecciona al menos un gasto.'); return; }
+  const gastosOrigen = mesData[mesPrevId]?.gastos||[];
+  function advDate(f,d){ if(!f) return f; const[y,m,day]=f.split('-').map(Number); const dt=new Date(y,m-1+d,day); if(dt.getMonth()!==((m-1+d)%12+12)%12) dt.setDate(0); return dt.toISOString().split('T')[0]; }
+  const batch=[];
+  for(const idx of seleccionados){
+    const g=gastosOrigen[idx]; if(!g) continue;
+    const id=(Date.now()+idx).toString();
+    const obj={descripcion:g.descripcion,monto:g.monto,fecha:advDate(g.fecha,monthDiff),prioridad:g.prioridad,pagado:false};
+    batch.push(setDoc(doc(db,'users',uid,'meses',mesActualId,'gastos',id),obj));
+    if(!mesData[mesActualId].gastos) mesData[mesActualId].gastos=[];
+    mesData[mesActualId].gastos.push({id,...obj});
+  }
+  await Promise.all(batch);
+  mesData[mesActualId].gastos.sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
+  closeModal(); renderMes();
 };
 
 // ── FORMAT ──
