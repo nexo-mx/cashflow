@@ -744,7 +744,7 @@ const auth = getAuth(fbApp);
 const db = getFirestore(fbApp);
 const gProvider = new GoogleAuthProvider();
 
-let uid=null, meses=[], activeMesId=null, mesData={}, clientesCatalog=[];
+let uid=null, meses=[], activeMesId=null, mesData={}, clientesCatalog=[], anioActivo=new Date().getFullYear();
 
 // ── AUTH ──
 window.showAuthTab = t => {
@@ -811,9 +811,21 @@ async function saveClienteIfNew(nombre){
   }
 }
 
+// ── AÑOS ──
+function mesAnio(m){
+  if(m.anio) return Number(m.anio);
+  const mt=(m.nombre||'').match(/\b(20\d{2})\b/);
+  if(mt) return Number(mt[1]);
+  const t=Number(m.id);
+  return t>1e12 ? new Date(t).getFullYear() : new Date().getFullYear();
+}
+function mesesDeAnio(y){ return meses.filter(m=>mesAnio(m)===y); }
+function aniosDisponibles(){ return [...new Set([...meses.map(mesAnio), anioActivo])].sort((a,b)=>b-a); }
+
 async function loadMeses(){
   const snap=await getDocs(collection(db,'users',uid,'meses'));
   meses=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.orden-b.orden);
+  if(meses.length) anioActivo=mesAnio(meses[meses.length-1]);
   renderSidebar();
   if(meses.length) selectMes(meses[meses.length-1].id);
 }
@@ -821,13 +833,15 @@ async function loadMeses(){
 function renderSidebar(){
   const list=document.getElementById('mes-list');
   if(!meses.length){list.innerHTML='<div style="padding:12px 16px;font-size:12px;color:var(--text3)">Sin meses aún</div>';return;}
-  list.innerHTML=meses.map(m=>{
+  const pills=`<div style="display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 12px">${aniosDisponibles().map(a=>`<button onclick="cambiarAnio(${a})" style="background:${a===anioActivo?'var(--gold-dim)':'none'};border:1px solid ${a===anioActivo?'var(--gold)':'var(--border2)'};color:${a===anioActivo?'var(--gold)':'var(--text3)'};padding:3px 11px;border-radius:20px;font-size:12px;font-weight:600;font-family:'DM Sans',sans-serif;cursor:pointer">${a}</button>`).join('')}</div>`;
+  const visibles=meses.filter(m=>mesAnio(m)===anioActivo);
+  list.innerHTML=pills+(visibles.length?'':'<div style="padding:8px 16px;font-size:12px;color:var(--text3)">Sin meses en este año</div>')+visibles.map(m=>{
     const d=mesData[m.id],hasData=d&&(d.ingresos.length||d.gastos.length);
     return `<div class="mes-item ${m.id===activeMesId?'active':''} ${hasData?'has-data':''}" draggable="true" data-id="${m.id}" onclick="selectMes('${m.id}')">
       <span style="display:flex;align-items:center;gap:8px"><span style="color:var(--text3);font-size:10px;cursor:grab">⠿</span>${m.nombre}</span>
       <span class="mes-item-dot"></span>
     </div>`;
-  }).join('');
+  }).join('')+`<button class="add-mes-btn" style="margin-top:14px" onclick="openAgruparAnio()">📦 Agrupar meses en un año</button>`;
   // drag-to-reorder
   let dragSrc=null;
   list.querySelectorAll('.mes-item').forEach(el=>{
@@ -839,17 +853,21 @@ function renderSidebar(){
       if(!dragSrc||dragSrc===el) return;
       const ids=[...list.querySelectorAll('.mes-item')].map(x=>x.dataset.id);
       const fromIdx=ids.indexOf(dragSrc.dataset.id), toIdx=ids.indexOf(el.dataset.id);
-      meses.splice(toIdx,0,meses.splice(fromIdx,1)[0]);
-      // persist new order
-      const batch=meses.map((m,i)=>updateDoc(doc(db,'users',uid,'meses',m.id),{orden:i}));
-      await Promise.all(batch);
+      const orden=ids.map(id=>meses.find(m=>m.id===id));
+      const slots=orden.map(m=>m.orden).sort((a,b)=>a-b);
+      orden.splice(toIdx,0,orden.splice(fromIdx,1)[0]);
+      orden.forEach((m,i)=>m.orden=slots[i]);
+      meses.sort((a,b)=>a.orden-b.orden);
+      await Promise.all(orden.map(m=>updateDoc(doc(db,'users',uid,'meses',m.id),{orden:m.orden})));
       renderSidebar();
     });
   });
 }
 
 window.selectMes=async id=>{
-  activeMesId=id; renderSidebar();
+  activeMesId=id;
+  const mSel=meses.find(m=>m.id===id); if(mSel) anioActivo=mesAnio(mSel);
+  renderSidebar();
   if(!mesData[id]) await loadMesData(id);
   renderMes();
 };
@@ -870,7 +888,7 @@ async function loadMesData(id){
 
 window.openNuevoMes=()=>{
   const M=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'],now=new Date();
-  const y=now.getFullYear();const opts=M.map((nombre,i)=>`<option value="${nombre} ${y}" ${i===now.getMonth()?'selected':''}>${nombre} ${y}</option>`).join('')+M.map((nombre,i)=>`<option value="${nombre} ${y+1}">${nombre} ${y+1}</option>`).join('');
+  const y=anioActivo;const opts=M.map((nombre,i)=>`<option value="${nombre} ${y}" ${i===now.getMonth()?'selected':''}>${nombre} ${y}</option>`).join('')+M.map((nombre,i)=>`<option value="${nombre} ${y+1}">${nombre} ${y+1}</option>`).join('');
   showModal(`<div class="modal-title">Nuevo mes</div>
     <div class="f-row"><label>Mes</label><select id="nm-sel" class="modal-select">${opts}</select></div>
     <div class="f-row"><label>O nombre personalizado</label><input id="nm-custom" class="modal-input" placeholder="Ej: Q2 2025, Freelance..."></div>
@@ -882,8 +900,9 @@ window.openNuevoMes=()=>{
 window.crearMes=async()=>{
   const nombre=(document.getElementById('nm-custom').value.trim())||document.getElementById('nm-sel').value;
   const id=Date.now().toString();
-  await setDoc(doc(db,'users',uid,'meses',id),{nombre,orden:Date.now()});
-  meses.push({id,nombre,orden:Date.now()}); mesData[id]={ingresos:[],gastos:[]};
+  const mtA=nombre.match(/\b(20\d{2})\b/), anio=mtA?Number(mtA[1]):anioActivo;
+  await setDoc(doc(db,'users',uid,'meses',id),{nombre,orden:Date.now(),anio});
+  meses.push({id,nombre,orden:Date.now(),anio}); mesData[id]={ingresos:[],gastos:[]};
   closeModal(); renderSidebar(); selectMes(id);
 };
 
@@ -970,22 +989,11 @@ function renderMes(){
         <div class="section-header"><div class="section-title">Gastos del mes</div><button class="add-btn" onclick="openNuevoGasto()">+ Agregar</button></div>
         ${(()=>{
           if(!data.gastos.length) return '<div class="empty">Sin gastos registrados.</div>';
-          const cfIngs=data.ingresos.filter(i=>cfDeIngreso(i)>0);
-          let incW=cfIngs.map(i=>({...i,rem:cfDeIngreso(i)}));
           const coberturaMap={};
-          const gastosOrd=[...data.gastos].filter(g=>g.prioridad!=='personal').sort((a,b)=>{
-            const p={alta:0,media:1,baja:2};
-            if(a.fecha!==b.fecha) return (a.fecha||'').localeCompare(b.fecha||'');
-            return (p[a.prioridad]||1)-(p[b.prioridad]||1);
-          });
-          for(const exp of gastosOrd){
-            let cands=incW.filter(i=>i.rem>0&&(i.fecha||'')<=(exp.fecha||''));
-            if(!cands.length) cands=incW.filter(i=>i.rem>0).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
-            else cands.sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
-            const single=cands.find(i=>i.rem>=exp.monto);
-            if(single){single.rem-=exp.monto;coberturaMap[exp.id]=single.cliente;}
-            else if(cands.length){coberturaMap[exp.id]=cands[0].cliente+(cands.length>1?'+':' (parcial)');}
-          }
+          calcPlanAlgo(data).forEach(inc=>inc.allocations.forEach(a=>{
+            if(!a.gastoId) return;
+            (coberturaMap[a.gastoId]=coberturaMap[a.gastoId]||[]).push({cliente:inc.cliente,fecha:inc.fecha,cobrado:!!inc.pagado,amount:a.amount,deficit:a.deficit});
+          }));
           return data.gastos.map(g=>renderGastoRow(g, coberturaMap[g.id])).join('');
         })()}
         ${data.gastos.length?`<div style="font-size:12px;color:var(--text3);margin-top:10px">Pagados: ${fmt(gastosPagados)} · Pendientes: ${fmt(totalGas-gastosPagados)}</div>`:''}
@@ -1070,14 +1078,20 @@ function renderBolsas(ing){
 
 function renderGastoRow(g, cubiertoPor){
   const isPers=g.prioridad==='personal';
-  const cubLabel = cubiertoPor
-    ? `<span style="font-size:10px;color:var(--blue);background:var(--blue-dim);border:1px solid var(--blue-border);padding:1px 7px;border-radius:10px;margin-left:6px">💰 ${cubiertoPor}</span>`
-    : (!isPers ? `<span style="font-size:10px;color:var(--text3);padding:1px 6px">Sin cobertura</span>` : '');
+  const chip=(color,txt)=>`<span style="font-size:10px;font-weight:500;color:var(--${color});background:var(--${color}-dim);border:1px solid var(--${color}-border);padding:2px 8px;border-radius:10px;white-space:nowrap">${txt}</span>`;
+  const cubLabel = (cubiertoPor&&cubiertoPor.length)
+    ? cubiertoPor.map(x=>{
+        const tarde=(x.fecha||'')>(g.fecha||'');
+        return chip((x.deficit||tarde)?'red':(x.cobrado?'green':'blue'),
+          `💰 ${x.cliente}${cubiertoPor.length>1?' · '+fmt(x.amount):''} · ${x.cobrado?'cobrado':'cobra'} ${fmtDate(x.fecha)}${tarde?' · después del vencimiento':(x.deficit?' · sin fondos':'')}`);
+      }).join('')
+    : (!isPers ? '<span style="font-size:10px;color:var(--text3)">Sin cobertura</span>' : '');
   return `<div class="gasto-row ${g.pagado?'pagado-gasto':''}">
     <div class="gasto-prio prio-${isPers?'personal':g.prioridad||'media'}"></div>
     <div class="gasto-info">
-      <div class="gasto-desc">${g.descripcion}${isPers?' <span style="font-size:10px;color:var(--purple);background:var(--purple-dim);border:1px solid var(--purple-border);padding:1px 6px;border-radius:10px">personal</span>':''}${cubLabel}</div>
+      <div class="gasto-desc">${g.descripcion}${isPers?' <span style="font-size:10px;color:var(--purple);background:var(--purple-dim);border:1px solid var(--purple-border);padding:1px 6px;border-radius:10px">personal</span>':''}</div>
       <div class="gasto-fecha">${fmtDate(g.fecha)}${!isPers?' · '+g.prioridad:''}</div>
+      ${cubLabel?`<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:5px">${cubLabel}</div>`:''}
     </div>
     <div class="gasto-amount">${g.pagado?'✓ ':''} ${fmt(g.monto)}</div>
     <button class="gasto-check-btn ${g.pagado?'paid':''}" onclick="toggleGastoPagado('${g.id}')" title="${g.pagado?'Marcar pendiente':'Marcar como pagado'}">✓</button>
@@ -1315,10 +1329,11 @@ window.eliminarMes=async()=>{
 
 // ── ANUAL ──
 async function renderAnual(){
+  const meses=mesesDeAnio(anioActivo);
   const c=document.getElementById('anual-content');
   c.innerHTML='<div class="spinner"></div>';
   for(const m of meses) if(!mesData[m.id]) await loadMesData(m.id);
-  const year=new Date().getFullYear();
+  const year=anioActivo;
   const totalFact=meses.reduce((s,m)=>s+(mesData[m.id]?.ingresos||[]).reduce((ss,i)=>ss+(i.total||0),0),0);
   const totalCob=meses.reduce((s,m)=>s+(mesData[m.id]?.ingresos||[]).filter(i=>i.pagado).reduce((ss,i)=>ss+(i.total||0),0),0);
   const totalCF=meses.reduce((s,m)=>s+(mesData[m.id]?.ingresos||[]).reduce((ss,i)=>ss+cfDeIngreso(i),0),0);
@@ -1379,7 +1394,10 @@ async function renderAnual(){
       <div class="anual-title">Resumen anual</div>
       <button onclick="exportarExcel()" style="background:var(--green-dim);border:1px solid var(--green-border);color:var(--green);padding:8px 18px;border-radius:var(--rs);font-size:13px;font-weight:600;font-family:'DM Sans',sans-serif;cursor:pointer;transition:opacity .15s" onmouseover="this.style.opacity='.8'" onmouseout="this.style.opacity='1'">⬇ Exportar Excel</button>
     </div>
-    <div class="anual-year">${year}</div>
+    <div class="anual-year" style="display:flex;align-items:center;gap:10px">
+      <select onchange="cambiarAnio(this.value)" class="modal-select" style="width:auto;padding:5px 10px;font-size:13px">${aniosDisponibles().map(a=>`<option value="${a}" ${a===year?'selected':''}>${a}</option>`).join('')}</select>
+      <span>${meses.length} mes(es)</span>
+    </div>
     <div class="anual-stats">
       <div class="stat-card"><div class="stat-label">Total facturado</div><div class="stat-value">${fmt(totalFact)}</div><div class="stat-sub">Todos los meses</div></div>
       <div class="stat-card"><div class="stat-label">Total cobrado</div><div class="stat-value" style="color:var(--green)">${fmt(totalCob)}</div><div class="stat-sub">${totalFact>0?Math.round(totalCob/totalFact*100):0}% del facturado</div></div>
@@ -2533,11 +2551,12 @@ function renderCalBodyTo(mes, data, body){
 
 // ── EXPORTAR EXCEL ──
 window.exportarExcel = async () => {
+  const meses=mesesDeAnio(anioActivo);
   // Make sure all month data is loaded
   for(const m of meses) if(!mesData[m.id]) await loadMesData(m.id);
 
   const WB = XLSX.utils.book_new();
-  const year = new Date().getFullYear();
+  const year = anioActivo;
 
   // ── Styles helper (background + font) ──
   const cs = (bgHex, bold=false, color='FF000000', sz=11, align='left') => ({
@@ -3950,14 +3969,14 @@ function calcPlanAlgo(data){
     const single=cands.find(i=>i.remaining>=exp.monto);
     if(single){
       single.remaining-=exp.monto;
-      single.allocations.push({desc:exp.descripcion,fecha:exp.fecha,amount:exp.monto,prioridad:exp.prioridad,gastoPagado:exp.pagado,deficit:false});
+      single.allocations.push({gastoId:exp.id,desc:exp.descripcion,fecha:exp.fecha,amount:exp.monto,prioridad:exp.prioridad,gastoPagado:exp.pagado,deficit:false});
     } else {
       let rem=exp.monto;
-      for(let inc of cands){if(rem<=0)break;if(inc.remaining>0){const take=Math.min(inc.remaining,rem);inc.remaining-=take;rem-=take;inc.allocations.push({desc:exp.descripcion,fecha:exp.fecha,amount:take,prioridad:exp.prioridad,gastoPagado:exp.pagado,deficit:false});}}
+      for(let inc of cands){if(rem<=0)break;if(inc.remaining>0){const take=Math.min(inc.remaining,rem);inc.remaining-=take;rem-=take;inc.allocations.push({gastoId:exp.id,desc:exp.descripcion,fecha:exp.fecha,amount:take,prioridad:exp.prioridad,gastoPagado:exp.pagado,deficit:false});}}
       if(rem>0){
         const post=[...incW].filter(i=>(i.fecha||'')>=(exp.fecha||'')).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
         const closest=post[0]||[...incW].sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''))[0];
-        if(closest){closest.remaining-=rem;closest.allocations.push({desc:exp.descripcion,fecha:exp.fecha,amount:rem,prioridad:exp.prioridad,gastoPagado:exp.pagado,deficit:true});}
+        if(closest){closest.remaining-=rem;closest.allocations.push({gastoId:exp.id,desc:exp.descripcion,fecha:exp.fecha,amount:rem,prioridad:exp.prioridad,gastoPagado:exp.pagado,deficit:true});}
       }
     }
   }
@@ -4207,6 +4226,73 @@ window.confirmarDuplicar = async (mesActualId, mesPrevId, monthDiff) => {
   await Promise.all(batch);
   mesData[mesActualId].gastos.sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
   closeModal(); renderMes();
+};
+
+
+// ── CAMBIAR / AGRUPAR AÑO ──
+window.cambiarAnio = (y) => {
+  anioActivo = Number(y);
+  const vis = mesesDeAnio(anioActivo);
+  if(vis.length){
+    if(!vis.find(m=>m.id===activeMesId)) selectMes(vis[vis.length-1].id); else renderSidebar();
+  } else {
+    activeMesId = null; renderSidebar();
+    document.getElementById('mes-content').innerHTML = '<div class="empty" style="margin-top:60px">Sin meses en este año. Crea el primero con ＋ Nuevo mes.</div>';
+  }
+  if(document.getElementById('page-anual').classList.contains('active')) renderAnual();
+};
+
+window.openAgruparAnio = () => {
+  const sug = anioActivo;
+  const rows = meses.map(m=>`
+    <label style="display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:var(--rs);border:1px solid var(--border);background:var(--surface2);cursor:pointer;font-size:13px;margin-bottom:6px">
+      <input type="checkbox" class="anio-check" data-id="${m.id}" ${mesAnio(m)===sug?'checked':''} style="accent-color:var(--gold);width:15px;height:15px;cursor:pointer">
+      <span style="flex:1;font-weight:500">${m.nombre}</span>
+      <span style="font-size:11px;color:var(--text3)">actual: ${mesAnio(m)}</span>
+    </label>`).join('');
+  showModal(`<div class="modal-title">Agrupar meses en un año</div>
+    <div class="f-row"><label>Año</label><input id="ag-anio" class="modal-input" type="number" value="${sug}" oninput="document.getElementById('ag-next').textContent=(parseInt(this.value)||0)+1"></div>
+    <div style="font-size:12px;color:var(--text3);margin-bottom:10px">Palomea los meses que pertenecen a este año.</div>
+    <div style="display:flex;gap:8px;margin-bottom:10px">
+      <button class="btn-xs" onclick="document.querySelectorAll('.anio-check').forEach(c=>c.checked=true)">Todos</button>
+      <button class="btn-xs" onclick="document.querySelectorAll('.anio-check').forEach(c=>c.checked=false)">Ninguno</button>
+    </div>
+    <div style="max-height:300px;overflow-y:auto">${rows||'<div class="empty">Sin meses.</div>'}</div>
+    <label style="display:flex;align-items:center;gap:10px;margin-top:12px;font-size:13px;color:var(--text2);cursor:pointer">
+      <input type="checkbox" id="ag-crear" checked style="accent-color:var(--gold);width:15px;height:15px">
+      <span>Crear "Enero <span id="ag-next">${sug+1}</span>" para empezar el siguiente año</span>
+    </label>
+    <div class="modal-actions">
+      <button class="modal-btn modal-btn-primary" onclick="confirmarAgruparAnio()">Agrupar</button>
+      <button class="modal-btn modal-btn-ghost" onclick="closeModal()">Cancelar</button>
+    </div>`);
+};
+
+window.confirmarAgruparAnio = async () => {
+  const anio = parseInt(document.getElementById('ag-anio').value);
+  if(!anio || anio<2000 || anio>2100) return alert('Escribe un año válido.');
+  const ids = [...document.querySelectorAll('.anio-check:checked')].map(c=>c.dataset.id);
+  const crear = document.getElementById('ag-crear').checked;
+  if(!ids.length && !crear) return alert('Selecciona al menos un mes.');
+  await Promise.all(ids.map(id=>{
+    const m = meses.find(x=>x.id===id); m.anio = anio;
+    return updateDoc(doc(db,'users',uid,'meses',id),{anio});
+  }));
+  let destino = null;
+  if(crear){
+    const nombre = `Enero ${anio+1}`;
+    const ya = meses.find(m=>m.nombre.toLowerCase()===nombre.toLowerCase());
+    if(ya){ destino = ya.id; }
+    else {
+      const id = Date.now().toString(), obj = {nombre, orden:Date.now(), anio:anio+1};
+      await setDoc(doc(db,'users',uid,'meses',id), obj);
+      meses.push({id,...obj}); mesData[id] = {ingresos:[],gastos:[]};
+      destino = id;
+    }
+  }
+  closeModal();
+  if(destino) await selectMes(destino); else { anioActivo = anio; renderSidebar(); }
+  if(document.getElementById('page-anual').classList.contains('active')) renderAnual();
 };
 
 // ── FORMAT ──
