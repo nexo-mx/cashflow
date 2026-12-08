@@ -646,6 +646,61 @@ html,body{height:100%;font-family:'DM Sans',sans-serif;background:var(--bg);colo
 .spinner{display:block;width:20px;height:20px;border:2px solid var(--border2);border-top-color:var(--gold);border-radius:50%;animation:spin .6s linear infinite;margin:40px auto}
 @keyframes spin{to{transform:rotate(360deg)}}
 </style>
+<style>
+/* ── VERTICAL (iPhone en portrait) ── */
+@media (orientation:portrait) and (max-width:820px){
+  .topbar{height:auto;flex-wrap:wrap;padding:6px 14px 0;row-gap:0}
+  .topbar-left{display:contents}
+  .brand{order:1;font-size:20px}
+  .user-area{order:2;margin-left:auto}
+  .user-name,.user-avatar{display:none !important}
+  .logout-btn{padding:4px 10px}
+  .nav-tabs{order:3;width:100%;overflow-x:auto;gap:0;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:2px -14px 0;padding:0 10px;width:calc(100% + 28px)}
+  .nav-tabs::-webkit-scrollbar{display:none}
+  .nav-tab{white-space:nowrap;padding:9px 12px;border-radius:0;border-bottom:2px solid transparent}
+  .nav-tab.active{background:none;border-bottom-color:var(--gold)}
+
+  /* meses: de lista vertical a tira horizontal */
+  .mes-layout{display:flex !important;flex-direction:column;grid-template-columns:none}
+  .mes-sidebar{flex-shrink:0;display:flex;align-items:center;gap:6px;overflow-x:auto;overflow-y:hidden;padding:8px 12px;border-right:none;border-bottom:1px solid var(--border);scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .mes-sidebar::-webkit-scrollbar{display:none}
+  .sidebar-title{display:none}
+  #mes-list{display:contents}
+  #mes-list>div:first-child{flex-wrap:nowrap !important;padding:0 6px 0 0 !important;flex-shrink:0}
+  #mes-list>div:first-child button{white-space:nowrap}
+  .mes-item{flex-shrink:0;white-space:nowrap;padding:7px 14px;border:1px solid var(--border2);border-left:1px solid var(--border2);border-radius:20px;gap:6px;cursor:pointer}
+  .mes-item.active{border-color:var(--gold)}
+  .mes-item>span:first-child>span{display:none}
+  .mes-item-dot{display:none}
+  .mes-sidebar .add-mes-btn,#mes-list .add-mes-btn{flex-shrink:0;width:auto !important;margin:0 !important;padding:7px 12px;white-space:nowrap;border-radius:20px;font-size:12px}
+  #mes-list .add-mes-btn:last-child{font-size:0;padding:7px 12px}
+  #mes-list .add-mes-btn:last-child::before{content:'📦 Agrupar';font-size:12px}
+
+  .mes-content{padding:14px 14px 28px;flex:1;min-height:0}
+  .mes-header{margin-bottom:14px}
+  .mes-title{font-size:24px}
+  .mes-stats{grid-template-columns:repeat(2,1fr) !important;gap:8px;margin-bottom:18px}
+  .stat-card{padding:10px 12px}
+  .mes-tabs{overflow-x:auto;scrollbar-width:none;margin-left:-14px;margin-right:-14px;padding:0 10px}
+  .mes-tabs::-webkit-scrollbar{display:none}
+  .mes-tab-btn{white-space:nowrap;padding:8px 12px;flex-shrink:0}
+  .ingreso-header{padding:12px;gap:10px}
+  .bolsas-area{padding:0 12px 12px}
+  .bolsas-grid{grid-template-columns:repeat(2,1fr)}
+  .gasto-row{flex-wrap:wrap;padding:10px 12px;gap:8px 10px}
+  .gasto-info{flex:1 1 55%}
+  .section-header{flex-wrap:wrap;gap:8px}
+  .anual-content,.deudas-content,.ahorros-content,.calc-content{padding-left:14px !important;padding-right:14px !important}
+
+  /* modales como hoja desde abajo + inputs sin zoom de iOS */
+  .mes-sidebar>.add-mes-btn{order:-1;font-size:0 !important;border-style:solid}
+  .mes-sidebar>.add-mes-btn::before{content:'＋ Mes';font-size:12px}
+  .mes-stats>.stat-card:last-child:nth-child(odd){grid-column:1/-1}
+  .modal-overlay{align-items:flex-end;padding:0}
+  .modal{max-width:none;border-radius:16px 16px 0 0;max-height:88dvh;padding:20px 16px calc(20px + env(safe-area-inset-bottom))}
+  input,select,textarea{font-size:16px !important}
+}
+</style>
 </head>
 <body>
 <div id="offline-bar">Sin conexión · los cambios se guardan y se sincronizan al volver</div>
@@ -864,6 +919,8 @@ function renderSidebar(){
       <span class="mes-item-dot"></span>
     </div>`;
   }).join('')+`<button class="add-mes-btn" style="margin-top:14px" onclick="openAgruparAnio()">📦 Agrupar meses en un año</button>`;
+  // centra el mes activo en la tira (vertical)
+  const _act=list.querySelector('.mes-item.active'); if(_act) requestAnimationFrame(()=>{ const sb=document.querySelector('.mes-sidebar'); if(sb&&sb.scrollWidth>sb.clientWidth) sb.scrollLeft=_act.offsetLeft-sb.clientWidth/2+_act.offsetWidth/2; });
   // drag-to-reorder
   let dragSrc=null;
   list.querySelectorAll('.mes-item').forEach(el=>{
