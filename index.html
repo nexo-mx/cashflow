@@ -4,6 +4,20 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Cashflow</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cashflow">
+<meta name="theme-color" content="#0f1115">
+<style>
+#offline-bar{display:none;position:fixed;top:0;left:0;right:0;z-index:9999;background:#b45309;color:#fff;font:600 12px 'DM Sans',sans-serif;text-align:center;padding:calc(env(safe-area-inset-top) + 4px) 8px 4px}
+body.offline #offline-bar{display:block}
+#auth-screen{padding-top:calc(24px + env(safe-area-inset-top))}
+#app{height:100dvh !important;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+#upd-toast{display:none;position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:9999;background:#34d399;color:#0f1115;font:600 13px 'DM Sans',sans-serif;padding:10px 16px;border-radius:20px;cursor:pointer}
+</style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -634,6 +648,8 @@ html,body{height:100%;font-family:'DM Sans',sans-serif;background:var(--bg);colo
 </style>
 </head>
 <body>
+<div id="offline-bar">Sin conexión · los cambios se guardan y se sincronizan al volver</div>
+<div id="upd-toast" onclick="location.reload()">Nueva versión · toca para actualizar</div>
 
 <!-- AUTH -->
 <div id="auth-screen">
@@ -729,7 +745,7 @@ html,body{height:100%;font-family:'DM Sans',sans-serif;background:var(--bg);colo
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { getFirestore, doc, collection, getDocs, setDoc, deleteDoc, updateDoc }
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, collection, getDocs, setDoc as _setDoc, deleteDoc as _deleteDoc, updateDoc as _updateDoc }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const fbApp = initializeApp({
@@ -741,7 +757,13 @@ const fbApp = initializeApp({
   appId:"1:280921673419:web:06b196662bafa52620d54e"
 });
 const auth = getAuth(fbApp);
-const db = getFirestore(fbApp);
+const db = initializeFirestore(fbApp,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
+// Offline: las escrituras no confirman hasta tener red; no bloqueamos la UI esperando al servidor
+const _nb = p => Promise.race([p,new Promise(r=>setTimeout(r,1500))]);
+const setDoc=(...a)=>_nb(_setDoc(...a)), deleteDoc=(...a)=>_nb(_deleteDoc(...a)), updateDoc=(...a)=>_nb(_updateDoc(...a));
+const _upOff=()=>document.body.classList.toggle('offline',!navigator.onLine);
+addEventListener('online',_upOff);addEventListener('offline',_upOff);_upOff();
+if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(reg=>{reg.addEventListener('updatefound',()=>{const n=reg.installing;n&&n.addEventListener('statechange',()=>{if(n.state==='installed'&&navigator.serviceWorker.controller)document.getElementById('upd-toast').style.display='block';});});}).catch(()=>{}));}
 const gProvider = new GoogleAuthProvider();
 
 let uid=null, meses=[], activeMesId=null, mesData={}, clientesCatalog=[], anioActivo=new Date().getFullYear();
@@ -752,7 +774,7 @@ window.showAuthTab = t => {
   document.getElementById('form-login').classList.toggle('active',t==='login');
   document.getElementById('form-registro').classList.toggle('active',t==='registro');
 };
-window.loginGoogle = async()=>{ try{await signInWithPopup(auth,gProvider);}catch(e){document.getElementById('login-err').textContent=tradErr(e.code);} };
+window.loginGoogle = async()=>{ try{await signInWithPopup(auth,gProvider);}catch(e){document.getElementById('login-err').textContent=(navigator.standalone?'En la app instalada Google puede fallar: usa tu correo y contraseña. ':'')+tradErr(e.code);} };
 window.login = async()=>{
   const e=document.getElementById('l-email').value.trim(),p=document.getElementById('l-pass').value;
   document.getElementById('login-err').textContent='';
