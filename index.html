@@ -805,6 +805,55 @@ button{-webkit-tap-highlight-color:transparent}
   .modal::before{content:'';display:block;width:38px;height:4px;border-radius:2px;background:var(--border2);margin:-8px auto 16px}
   .anual-content,.deudas-content,.ahorros-content,.calc-content{padding-top:18px !important}
 }
+/* ═══════ VIAJES ═══════ */
+.vj-list{display:flex;flex-direction:column;gap:14px;margin-bottom:8px}
+.vj-card{background:var(--card),var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
+.vj-card.open{border-color:rgba(201,169,110,.35)}
+.vj-head{display:flex;justify-content:space-between;gap:12px;padding:16px 18px 12px;cursor:pointer;align-items:flex-start}
+.vj-nombre{font-size:16px;font-weight:600;letter-spacing:-.01em}
+.vj-sub{font-size:12px;color:var(--text2);margin-top:4px}
+.vj-head-r{text-align:right;flex-shrink:0}
+.vj-label{font-size:11px;color:var(--text2)}
+.vj-rest{font-size:24px;font-weight:600;letter-spacing:-.03em;line-height:1.15}
+.vj-otra{font-size:11px;color:var(--text3)}
+.vj-bar{height:6px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden}
+.vj-bar i{display:block;height:100%;border-radius:99px;transition:width .35s}
+.vj-bar-main{margin:0 18px 14px}
+.vj-body{display:none;padding:2px 18px 18px;border-top:1px solid var(--border)}
+.vj-card.open .vj-body{display:block}
+.vj-cfg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 4px}
+.vj-cfg label{font-size:11px;color:var(--text2);display:flex;flex-direction:column;gap:5px}
+.vj-input{background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:12px;color:var(--text);font:inherit;font-size:14px;padding:8px 11px;min-width:0;width:100%}
+.vj-input:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(201,169,110,.15)}
+.vj-num{text-align:right;font-variant-numeric:tabular-nums}
+.vj-sec{font-size:12px;font-weight:600;color:var(--text2);margin:18px 0 8px}
+.vj-nota{font-size:12px;color:var(--text2);margin-top:8px}
+.vj-vacio{font-size:12px;color:var(--text3);padding:8px 0}
+.vj-cat{padding:10px 0;border-bottom:1px solid var(--border)}
+.vj-cat-top{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.vj-cat-name{flex:1;font-weight:500}
+.vj-cat-pre{display:flex;align-items:center;gap:4px;width:128px;flex-shrink:0}
+.vj-cat-info{display:flex;justify-content:space-between;font-size:11px;color:var(--text2);margin-top:6px}
+.vj-x{background:none;border:none;color:var(--text3);font-size:13px;padding:6px 8px;cursor:pointer;border-radius:8px}
+.vj-x:hover{color:var(--red)}
+.vj-add-cat{display:flex;gap:8px;margin-top:12px}
+.vj-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.vj-chip{background:rgba(255,255,255,.04);border:1px dashed var(--border2);color:var(--text2);border-radius:999px;padding:5px 12px;font:inherit;font-size:12px;cursor:pointer}
+.vj-chip:hover{border-color:var(--gold);color:var(--gold2)}
+.vj-gasto{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)}
+.vj-g-sub{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text3);margin-top:6px}
+.vj-g-monto{display:flex;gap:6px;align-items:center}
+.vj-g-monto .vj-num{width:92px}
+.vj-sel{background:rgba(255,255,255,.04);border:1px solid var(--border);color:var(--text2);border-radius:10px;font:inherit;font-size:12px;padding:4px 6px}
+.vj-nv-row{display:grid;grid-template-columns:1fr 110px auto;gap:8px;margin-top:8px;align-items:center}
+@media (orientation:portrait) and (max-width:820px){
+  .vj-head{padding:14px 16px 10px}.vj-bar-main{margin:0 16px 12px}.vj-body{padding:2px 14px 16px}
+  .vj-gasto{grid-template-columns:1fr auto}
+  .vj-gasto .vj-x{grid-column:2;grid-row:1}
+  .vj-g-monto{grid-column:1/-1;justify-content:flex-end}
+  .vj-g-monto .vj-num{width:110px}
+  .vj-cat-pre{width:116px}
+}
 </style>
 </head>
 <body>
