@@ -1,4 +1,4 @@
-const V='cashflow-20261228225247';
+const V='cashflow-20261228230207';
 const SHELL=['./','./index.html','./app.js','./fonts.css','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png',
  './fonts/dm-sans-latin-300-normal.woff2','./fonts/dm-sans-latin-400-normal.woff2','./fonts/dm-sans-latin-500-normal.woff2','./fonts/dm-sans-latin-600-normal.woff2',
  './fonts/instrument-serif-latin-400-normal.woff2','./fonts/instrument-serif-latin-400-italic.woff2'];
